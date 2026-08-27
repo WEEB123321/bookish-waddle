@@ -1,0 +1,2 @@
+/api/arcade/*  /.netlify/functions/arcade/:splat  200
+/api/arcade    /.netlify/functions/arcade  200

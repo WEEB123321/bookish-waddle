@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minecraft Beta 1.7.3 · 网页版</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+  canvas#game { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: none; }
+  #hud.on { display: block; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 3px rgba(0,0,0,.6); }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+  #hotbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; background: rgba(0,0,0,.35); border: 2px solid rgba(255,255,255,.35); padding: 4px; border-radius: 4px; }
+  #hotbar .slot { width: 46px; height: 46px; background: rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.18); border-radius: 3px; position: relative; }
+  #hotbar .slot.on { border-color: #fff; box-shadow: 0 0 10px rgba(255,255,255,.5); }
+  #hotbar .slot canvas { position: absolute; inset: 7px; width: 32px; height: 32px; image-rendering: pixelated; }
+  #hotbar .slot .num { position: absolute; top: 1px; left: 3px; font-size: 9px; color: rgba(255,255,255,.7); }
+  #menu { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(180deg, #82a3d8 0%, #bcd3f0 100%); }
+  #menu .bg-title { position: absolute; top: 6%; left: 50%; transform: translateX(-50%); font-size: clamp(30px, 6vw, 64px); font-family: Georgia, serif; color: #fff; text-shadow: 3px 3px 0 #3a2a1a, 6px 6px 0 rgba(0,0,0,.18); letter-spacing: 2px; white-space: nowrap; }
+  #menu .bg-title small { display: block; text-align: center; font-size: 18%; color: #ffe89a; text-shadow: 1px 1px 0 #5a3a1a; margin-top: 4px; letter-spacing: 4px; }
+  #menu .logos { position: absolute; top: 20%; left: 0; right: 0; display: flex; justify-content: space-between; padding: 0 6vw; pointer-events: none; }
+  #menu .logos .sun { width: 7vmin; height: 7vmin; background: radial-gradient(circle at 40% 40%, #fff8dc, #ffd75e 60%, #ffb300); border-radius: 50%; box-shadow: 0 0 40px #ffd75e; animation: sunPulse 6s ease-in-out infinite; }
+  #menu .logos .moon { width: 5.5vmin; height: 5.5vmin; background: #f4f0e0; border-radius: 50%; box-shadow: inset -12px -6px 0 rgba(0,0,0,.12), 0 0 30px rgba(255,255,240,.7); }
+  @keyframes sunPulse { 0%,100% { box-shadow: 0 0 40px #ffd75e; } 50% { box-shadow: 0 0 70px #ffe9a0; } }
+  #menu .panel { position: relative; display: flex; flex-direction: column; gap: 14px; min-width: 300px; margin-top: 22vh; background: rgba(0,0,0,.32); border: 2px solid rgba(255,255,255,.4); border-radius: 10px; padding: 26px 30px; }
+  #menu .panel h2 { color: #ffe9b0; font-size: 18px; letter-spacing: 2px; text-decoration: underline 2px dashed; text-underline-offset: 6px; }
+  #menu button { font-size: 16px; padding: 13px 22px; border-radius: 8px; border: 2px solid #2a3440; background: linear-gradient(180deg, #ececec, #b9b9b9); color: #222; font-weight: 600; cursor: pointer; letter-spacing: 1px; }
+  #menu button:hover { filter: brightness(1.12); }
+  #menu button.primary { background: linear-gradient(180deg, #94d66f, #5fa53a); color: #fff; border-color: #3c6e24; }
+  #menu .note { color: rgba(255,255,255,.85); font-size: 12px; text-align: center; line-height: 1.6; }
+  #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 30; background: rgba(0,0,0,.75); color: #fff; padding: 10px 20px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #help { position: fixed; left: 12px; bottom: 12px; z-index: 15; color: rgba(255,255,255,.6); font-size: 12px; line-height: 1.7; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.8); display: none; }
+  #help.on { display: block; }
+  #menu.upped { display: none; }
+  #fps { position: fixed; top: 8px; left: 12px; z-index: 15; color: #fff; font-size: 12px; font-family: monospace; text-shadow: 0 1px 2px #000; display: none; }
+  #fps.on { display: block; }
+</style>
+</head>
+<body>
+<canvas id="game" width="800" height="600"></canvas>
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="hotbar"></div>
+</div>
+<div id="help">W A S D 移动  ·  空格 跳跃  ·  Shift 下蹲 (减速)  ·  F 飞行  ·  左键 挖掘  ·  右键 放置  ·  滚轮 / 1-9 选择方块  ·  ESC 菜单</div>
+<div id="fps">-- FPS</div>
+<div id="toast"></div>
+<div id="menu">
+  <div class="bg-title">Minecraft<small>Beta 1.7.3 · 网页版</small></div>
+  <div class="logos"><div class="sun"></div><div class="moon"></div></div>
+  <div class="panel">
+    <h2>选择世界</h2>
+    <button id="btnNew" class="primary">生成新世界</button>
+    <button id="btnContinue" style="display:none">继续上次的世界</button>
+    <button id="btnAbout">关于</button>
+    <div class="note">原版 B1.7.3 方块纹理 · 本地存储存档<br>点击进入后鼠标会锁定，按 ESC 可返回</div>
+  </div>
+</div>
+<script src="mc-terrain.js"></script>
+<script>
+'use strict';
+/* ============================================================
+ *  Minecraft Beta 1.7.3 网页版体素引擎（纯 WebGL）
+ *  纹理直接来自官方 b1.7.3.jar 的 terrain.png
+ * ============================================================ */
+
+const W = 128, H = 64, D = 128;
+const CL = 16; // chunk footprint (x/z)
+const CHUNK_W = W / CL, CHUNK_D = D / CL;
+
+/* ---------- 方块定义（内部 id → 纹理 tile 坐标） ---------- */
+// tile 坐标来自反编译 b1.7.3 Block.java 的 blockIndexInTexture
+const B = {
+  AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, COBBLE: 4, PLANKS: 5, LOG: 6,
+  LEAVES: 7, SAND: 8, GRAVEL: 9, BEDROCK: 10, WATER: 11, GLASS: 12,
+  BRICK: 13, BOOKSHELF: 14, WOOL: 15, SNOW: 16, ICE: 17,
+  GOLDORE: 18, IRONORE: 19, COALORE: 20, DIAMONDORE: 21,
+  GOLDB: 22, IRONB: 23, DIAMONDB: 24, OBSIDIAN: 25, LAVA: 26
+};
+
+// t: [底部, 顶部, 侧面] 的三个对应 tile index（16x16 纹理图集内）
+const DEFS = [
+  { t: [0,0,0],   opaque: false, solid: false },                     // 空气
+  { t: [2,0,3],   opaque: true,  solid: true, tint: 'grass' },       // 草
+  { t: [2,2,2],   opaque: true,  solid: true },                      // 泥土
+  { t: [1,1,1],   opaque: true,  solid: true },                      // 石头
+  { t: [16,16,16],opaque: true,  solid: true },                      // 圆石
+  { t: [4,4,4],   opaque: true,  solid: true },                      // 木板
+  { t: [21,21,20],opaque: true,  solid: true },                      // 原木
+  { t: [52,52,52],opaque: false, solid: true, tint: 'foliage', alpha: .92 }, // 树叶
+  { t: [18,18,18],opaque: true,  solid: true },                      // 沙
+  { t: [19,19,19],opaque: true,  solid: true },                      // 砂砾
+  { t: [17,17,17],opaque: true,  solid: true },                      // 基岩
+  { t: [13,13,13],opaque: false, solid: false, alpha: .62 },         // 水
+  { t: [49,49,49],opaque: false, solid: true,  alpha: .45 },         // 玻璃
+  { t: [7,7,7],   opaque: true,  solid: true },                      // 红砖
+  { t: [35,35,35],opaque: true,  solid: true },                      // 书架
+  { t: [64,64,64],opaque: true,  solid: true },                      // 羊毛
+  { t: [66,66,66],opaque: true,  solid: true },                      // 雪
+  { t: [67,67,67],opaque: false, solid: true, alpha: .5 },           // 冰
+  { t: [32,32,32],opaque: true,  solid: true },                      // 金矿
+  { t: [33,33,33],opaque: true,  solid: true },                      // 铁矿
+  { t: [34,34,34],opaque: true,  solid: true },                      // 煤矿
+  { t: [50,50,50],opaque: true,  solid: true },                      // 钻石矿
+  { t: [23,23,23],opaque: true,  solid: true },                      // 金块
+  { t: [22,22,22],opaque: true,  solid: true },                      // 铁块
+  { t: [24,24,24],opaque: true,  solid: true },                      // 钻石块
+  { t: [37,37,37],opaque: true,  solid: true },                      // 黑曜石
+  { t: [10,10,10],opaque: false, solid: false, alpha: .9 },          // 岩浆
+];
+
+// 热键栏（显示顶面）
+const HOTBAR = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.LEAVES, B.SAND, B.BRICK];
+
+// 需要走透明通道的方块（双通道渲染）
+function isTranslucent(b) { return !DEFS[b].opaque; }
+
+/* ---------- 世界存储 ---------- */
+const blocks = new Uint8Array(W * H * D);
+function idx(x, y, z) { return (y * D + z) * W + x; }
+function inWorld(x, y, z) { return x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D; }
+function get(x, y, z) { return inWorld(x, y, z) ? blocks[idx(x, y, z)] : (y < 0 ? B.BEDROCK : B.AIR); }
+function set(x, y, z, b) { if (inWorld(x, y, z)) blocks[idx(x, y, z)] = b; }
+
+/* ---------- 确定性随机 & 噪声 ---------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeNoise(seed) {
+  const rnd = mulberry32(seed);
+  const size = 16, grid = new Float32Array(size * size);
+  for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  function smooth(t) { return t * t * (3 - 2 * t); }
+  function wrap(v) { return ((v % size) + size) % size; }
+  function sample(x, z) {
+    const xi = Math.floor(x), zi = Math.floor(z);
+    const xf = x - xi, zf = z - zi;
+    const x0 = wrap(xi), z0 = wrap(zi);
+    const x1 = wrap(xi + 1), z1 = wrap(zi + 1);
+    const v00 = grid[z0 * size + x0], v10 = grid[z0 * size + x1];
+    const v01 = grid[z1 * size + x0], v11 = grid[z1 * size + x1];
+    const sx = smooth(xf), sz = smooth(zf);
+    return (v00 * (1 - sx) + v10 * sx) * (1 - sz) + (v01 * (1 - sx) + v11 * sx) * sz;
+  }
+  return sample;
+}
+function makeFbm(seed, oct) {
+  const layers = [];
+  let amp = 1, freq = 1, total = 0;
+  for (let i = 0; i < oct; i++) {
+    layers.push({ n: makeNoise(seed + i * 7919), amp, freq });
+    total += amp; amp *= 0.5; freq *= 2.1;
+  }
+  return function (x, z) {
+    let s = 0;
+    for (const L of layers) s += L.n(x * L.freq, z * L.freq) * L.amp;
+    return s / total;
+  };
+}
+
+/* ---------- 世界生成（B1.7.3 风格） ---------- */
+function generateWorld(seed) {
+  blocks.fill(0);
+  const hgt = makeFbm(seed, 4);
+  const hgt2 = makeFbm(seed + 37, 3);
+  const rnd = mulberry32(seed ^ 0x9e3779b9);
+  const SEA = 32;
+
+  for (let x = 0; x < W; x++) {
+    for (let z = 0; z < D; z++) {
+      let h = 30 + Math.round(hgt(x * 0.045, z * 0.045) * 16 + hgt2(x * 0.14, z * 0.14) * 6);
+      h = Math.max(3, Math.min(H - 8, h));
+      const sand = h <= SEA + 2;
+      const rock = h >= 52;
+      for (let y = 0; y <= h; y++) {
+        let b;
+        if (y === 0) b = B.BEDROCK;
+        else if (y < h - 4) b = (y < h - 6 && rnd() < 0.22) ? B.COBBLE : B.STONE;
+        else if (y < h) b = B.STONE;
+        else if (sand) b = B.SAND;
+        else if (rock) b = B.STONE;
+        else b = B.GRASS;
+        set(x, y, z, b);
+      }
+      if (h < SEA) {
+        for (let y = h + 1; y <= SEA; y++) set(x, y, z, B.WATER);
+      }
+    }
+  }
+  // 洞穴
+  const cave = makeFbm(seed + 999, 3);
+  for (let x = 2; x < W - 2; x += 2) {
+    for (let y = 4; y < 40; y += 2) {
+      for (let z = 2; z < D - 2; z += 2) {
+        const v = cave(x * 0.08, z * 0.08) + (y - 20) * 0.012;
+        if (v < 0.22) {
+          for (let dx = 0; dx < 2; dx++) for (let dz = 0; dz < 2; dz++)
+            for (let dy = 0; dy < 2; dy++) {
+              const cx = x + dx, cy = y + dy, cz = z + dz;
+              const cur = get(cx, cy, cz);
+              if (cur === B.STONE || cur === B.COBBLE) set(cx, cy, cz, B.AIR);
+            }
+        }
+      }
+    }
+  }
+  // 矿石
+  placeOres(rnd, B.COALORE, 64, 0.018, 40);
+  placeOres(rnd, B.IRONORE, 24, 0.014, 32);
+  placeOres(rnd, B.GOLDORE, 10, 0.010, 24);
+  placeOres(rnd, B.DIAMONDORE, 4, 0.008, 16);
+  // 树
+  for (let x = 4; x < W - 4; x += 3) {
+    for (let z = 4; z < D - 4; z += 3) {
+      if (rnd() < 0.5) continue;
+      const ground = treeSurf(x, z);
+      if (ground < 0) continue;
+      if (ground < SEA + 1 || ground > 50) continue;
+      if (get(x, ground, z) !== B.GRASS) continue;
+      plantTree(x, ground + 1, z, rnd, ground);
+    }
+  }
+}
+function placeOres(rnd, ore, tries, density, maxY) {
+  for (let i = 0; i < tries; i++) {
+    const x = 2 + Math.floor(rnd() * (W - 4)) | 0;
+    const y = 2 + Math.floor(rnd() * (maxY - 2)) | 0;
+    const z = 2 + Math.floor(rnd() * (D - 4)) | 0;
+    if (get(x, y, z) !== B.STONE) continue;
+    if (rnd() > density) continue;
+    const n = 2 + Math.floor(rnd() * 5);
+    for (let k = 0; k < n; k++) {
+      const ox = x + (rnd() < 0.5 ? -1 : 1) * Math.floor(rnd() * 2);
+      const oy = y + (rnd() < 0.5 ? -1 : 1) * Math.floor(rnd() * 2);
+      const oz = z + (rnd() < 0.5 ? -1 : 1) * Math.floor(rnd() * 2);
+      if (get(ox, oy, oz) === B.STONE) set(ox, oy, oz, ore);
+    }
+  }
+}
+function surfaceY(x, z) {
+  for (let y = H - 1; y >= 0; y--) {
+    const b = get(x, y, z);
+    if (b !== B.AIR && b !== B.WATER && b !== B.LEAVES) return y + 1;
+  }
+  return 1;
+}
+function treeSurf(x, z) {
+  for (let y = H - 2; y >= 1; y--) {
+    const b = get(x, y, z);
+    if (b === B.GRASS || b === B.DIRT) return y;
+    if (b !== B.AIR && b !== B.WATER) return -1;
+  }
+  return -1;
+}
+function plantTree(x, y, z, rnd, h0) {
+  const th = 4 + Math.floor(rnd() * 3);
+  for (let i = 0; i < th; i++) {
+    if (get(x, y + i, z) === B.AIR) set(x, y + i, z, B.LOG);
+  }
+  const top = y + th;
+  for (let dy = 0; dy <= 2; dy++) {
+    const r = dy === 0 ? 2 : (dy === 1 ? 1 : 2);
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        if (dx === 0 && dz === 0 && dy === 0) continue;
+        if (Math.abs(dx) === r && Math.abs(dz) === r && dy < 1) continue;
+        const nx = x + dx, ny = top + dy, nz = z + dz;
+        if (inWorld(nx, ny, nz) && get(nx, ny, nz) === B.AIR) set(nx, ny, nz, B.LEAVES);
+      }
+    }
+  }
+  if (inWorld(x, top + 3, z) && get(x, top + 3, z) === B.AIR) set(x, top + 3, z, B.LEAVES);
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+    if (get(x + dx, top - 2, z + dz) === B.AIR) set(x + dx, top - 2, z + dz, B.LEAVES);
+  }
+}
+
+/* ---------- WebGL 初始化 ---------- */
+const canvas = document.getElementById('game');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+if (!gl) { alert('此浏览器不支持 WebGL'); throw new Error('no webgl'); }
+
+function compile(src, type) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function link(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(vs, gl.VERTEX_SHADER));
+  gl.attachShader(p, compile(fs, gl.FRAGMENT_SHADER));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+const VS = `
+attribute vec3 aPos;
+attribute vec2 aUV;
+attribute vec4 aColor;
+attribute float aSide;
+uniform mat4 uMVP;
+varying vec2 vUV;
+varying vec4 vColor;
+varying float vSide;
+void main(){
+  vUV = aUV; vColor = aColor; vSide = aSide;
+  gl_Position = uMVP * vec4(aPos, 1.0);
+}`;
+const FS = `
+precision mediump float;
+uniform sampler2D uTex;
+uniform float uTime;
+varying vec2 vUV;
+varying vec4 vColor;
+varying float vSide;
+void main(){
+  vec2 uv = vUV;
+  if (vSide > 0.5) {  // 水/岩浆流画面 UV 微动
+    uv.x += sin(uTime * 1.5 + floor(uv.x * 16.0) * 3.14159 + floor(uv.y * 16.0) * 1.7) * 0.012;
+  }
+  vec4 c = texture2D(uTex, uv);
+  if (c.a < 0.5) discard;
+  gl_FragColor = vec4(c.rgb * vColor.rgb, c.a * vColor.a);
+}`;
+
+let program = null, uMVP, uTex, uTime, tex = null;
+let locP, locU, locC, locS;
+
+function makeProgram() {
+  program = link(VS, FS);
+  gl.useProgram(program);
+  uMVP = gl.getUniformLocation(program, 'uMVP');
+  uTex = gl.getUniformLocation(program, 'uTex');
+  uTime = gl.getUniformLocation(program, 'uTime');
+  locP = gl.getAttribLocation(program, 'aPos');
+  locU = gl.getAttribLocation(program, 'aUV');
+  locC = gl.getAttribLocation(program, 'aColor');
+  locS = gl.getAttribLocation(program, 'aSide');
+}
+
+/* 纹理加载：terrain atlas + 染色图 */
+const tileTex = document.createElement('canvas');
+tileTex.width = tileTex.height = 256;
+function loadBase64Img(b64) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = rej;
+    im.src = 'data:image/png;base64,' + b64;
+  });
+}
+let grassColor = [1,1,1,1], foliageColor = [1,1,1,1];
+async function loadTextures() {
+  const terrain = await loadBase64Img(TERRAIN_B64);
+  const gctx = tileTex.getContext('2d');
+  gctx.imageSmoothingEnabled = false;
+  gctx.clearRect(0, 0, 256, 256);
+  gctx.drawImage(terrain, 0, 0);
+
+  const gimg = await loadBase64Img(GRASS_B64);
+  const gc = document.createElement('canvas'); gc.width = 256; gc.height = 1;
+  const gcc = gc.getContext('2d'); gcc.drawImage(gimg, 0, 0, 256, 256, 0, 0, 256, 1);
+  grassColor = gcc.getImageData(128, 0, 1, 1).data;
+
+  const fimg = await loadBase64Img(FOLIAGE_B64);
+  const fc = document.createElement('canvas'); fc.width = 256; fc.height = 1;
+  const fcc = fc.getContext('2d'); fcc.drawImage(fimg, 0, 0, 256, 256, 0, 0, 256, 1);
+  foliageColor = fcc.getImageData(128, 0, 1, 1).data;
+
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tileTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/* ---------- Chunk 网格 ---------- */
+const chunks = new Map();
+for (let cx = 0; cx < CHUNK_W; cx++) for (let cz = 0; cz < CHUNK_D; cz++) {
+  const key = cx + ',' + cz;
+  chunks.set(key, { cx, cz, vbo: gl.createBuffer(), vboUV: gl.createBuffer(), vboColor: gl.createBuffer(), vboSide: gl.createBuffer(), vboT: gl.createBuffer(), vboUVT: gl.createBuffer(), vboColorT: gl.createBuffer(), vboSideT: gl.createBuffer(), dirty: true });
+}
+
+// 每个面：法向、顶点（逆时针/任意，因关闭剔除）、UV、亮度、tile 槽位(bottom/top/side)
+// 顶点可见面光照：底0.55 顶1.0 四周0.62-0.8
+const FACE_DEF = [
+  { n: [0,-1,0], slot: 0, light: 0.55 },
+  { n: [0, 1,0], slot: 1, light: 1.0  },
+  { n: [0, 0,-1], slot: 2, light: 0.8  },
+  { n: [0, 0, 1], slot: 2, light: 0.8  },
+  { n: [-1,0, 0], slot: 2, light: 0.62 },
+  { n: [ 1,0, 0], slot: 2, light: 0.62 },
+];
+const VERTS = [
+  [ [0,0,0],[1,0,0],[1,0,1],[0,0,1] ],  // 底面
+  [ [0,1,1],[1,1,1],[1,1,0],[0,1,0] ],  // 顶面
+  [ [0,0,0],[1,0,0],[1,1,0],[0,1,0] ],  // -z
+  [ [1,0,1],[0,0,1],[0,1,1],[1,1,1] ],  // +z
+  [ [0,0,1],[0,0,0],[0,1,0],[0,1,1] ],  // -x
+  [ [1,0,0],[1,0,1],[1,1,1],[1,1,0] ],  // +x
+];
+const UVS = [
+  [[0,1],[1,1],[1,0],[0,0]],
+  [[0,0],[1,0],[1,1],[0,1]],
+  [[0,1],[1,1],[1,0],[0,0]],   // -z
+  [[0,1],[1,1],[1,0],[0,0]],   // +z
+  [[1,1],[0,1],[0,0],[1,0]],   // -x
+  [[1,1],[0,1],[0,0],[1,0]],   // +x
+];
+
+function buildChunk(chunk) {
+  const { cx, cz } = chunk;
+  const PO = [], UO = [], CO = [], SO = [];   // 不透明
+  const PT = [], UT = [], CT = [], ST = [];   // 透明
+  const ox = cx * CL, oz = cz * CL;
+
+  for (let y = 0; y < H; y++) {
+    for (let lx = 0; lx < CL; lx++) {
+      for (let lz = 0; lz < CL; lz++) {
+        const x = ox + lx, z = oz + lz;
+        const b = get(x, y, z);
+        if (b === B.AIR) continue;
+        const d = DEFS[b];
+        const alpha = d.alpha !== undefined ? d.alpha : 1;
+        const liquid = (b === B.WATER || b === B.LAVA);
+        const trans = isTranslucent(b);
+        for (let f = 0; f < 6; f++) {
+          const F = FACE_DEF[f];
+          const nx = x + F.n[0], ny = y + F.n[1], nz = z + F.n[2];
+          const nb = inWorld(nx, ny, nz) ? get(nx, ny, nz) : B.AIR;
+          if (nb !== B.AIR && nb === b) continue;      // 同方块内部面
+          if (nb !== B.AIR && d.opaque && DEFS[nb].opaque) continue; // 两侧全不透明，看不见
+          const t = d.t[F.slot];
+          const u0 = (t & 15) / 16, v0 = (t >> 4) / 16;
+          let cr = 1, cg = 1, cb = 1;
+          if (d.tint === 'grass' && F.slot === 1) {
+            cr = grassColor[0] / 255; cg = grassColor[1] / 255; cb = grassColor[2] / 255;
+          } else if (d.tint === 'foliage') {
+            cr = foliageColor[0] / 255; cg = foliageColor[1] / 255; cb = foliageColor[2] / 255;
+          }
+          const mult = F.light;
+          const P = trans ? PT : PO, U = trans ? UT : UO, C = trans ? CT : CO, S = trans ? ST : SO;
+          for (let v = 0; v < 4; v++) {
+            P.push(x + VERTS[f][v][0], y + VERTS[f][v][1], z + VERTS[f][v][2]);
+            U.push(u0 + UVS[f][v][0] / 16, v0 + UVS[f][v][1] / 16);
+            C.push(cr * mult, cg * mult, cb * mult, alpha);
+            S.push(liquid ? 1 : 0);
+          }
+        }
+      }
+    }
+  }
+const upload = (b, arr) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+  };
+  const opN = PO.length / 3;
+  upload(chunk.vbo, PO);
+  upload(chunk.vboUV, UO);
+  upload(chunk.vboColor, CO);
+  upload(chunk.vboSide, SO);
+  chunk.opVerts = opN;
+  chunk.trVerts = PT.length / 3;
+  if (chunk.trVerts) {
+    upload(chunk.vboT, PT);
+    upload(chunk.vboUVT, UT);
+    upload(chunk.vboColorT, CT);
+    upload(chunk.vboSideT, ST);
+  }
+  chunk.dirty = false;
+}
+
+/* ---------- 相机 & 数学 ---------- */
+let cam = { x: W / 2, y: 48, z: D / 2, yaw: 0, pitch: 0 };
+function mat4Perspective(out, fov, aspect, near, far) {
+  const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+  out[0] = f / aspect; out[1] = 0; out[2] = 0; out[3] = 0;
+  out[4] = 0; out[5] = f; out[6] = 0; out[7] = 0;
+  out[8] = 0; out[9] = 0; out[10] = (far + near) * nf; out[11] = -1;
+  out[12] = 0; out[13] = 0; out[14] = 2 * far * near * nf; out[15] = 0;
+}
+function mat4Identity(o) { o.fill(0); o[0] = o[5] = o[10] = o[15] = 1; }
+function mat4Multiply(out, a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  out.set(o);
+}
+function mat4LookAt(out, eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let len = Math.hypot(zx, zy, zz); zx /= len; zy /= len; zz /= len;
+  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+  len = Math.hypot(xx, xy, xz); if (len) { xx /= len; xy /= len; xz /= len; }
+  let yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+  out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+  out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+  out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+  out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+  out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+  out[15] = 1;
+}
+
+/* ---------- 输入 ---------- */
+const keys = {};
+let selected = 0, locked = false, flying = false, onGround = false;
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Escape') { if (document.pointerLockElement) document.exitPointerLock(); else menuShow(); }
+  if (locked) {
+    if (e.code === 'KeyF') { flying = !flying; toast(flying ? '飞行模式 ON' : '飞行模式 OFF'); }
+    if (e.code >= 'Digit1' && e.code <= 'Digit9') { selected = +e.code[5] - 1; renderHotbar(); }
+  }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('click', () => { if (!locked) canvas.requestPointerLock(); });
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  hud.classList.toggle('on', locked); help.classList.add('on');
+  fpsEl.classList.toggle('on', locked);
+});
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  cam.yaw -= e.movementX * 0.0022;
+  cam.pitch -= e.movementY * 0.0022;
+  cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
+});
+document.addEventListener('wheel', e => {
+  if (!locked) return;
+  selected = (selected + (e.deltaY > 0 ? 1 : HOTBAR.length - 1)) % HOTBAR.length;
+  renderHotbar();
+});
+canvas.addEventListener('mousedown', e => {
+  if (!locked) return;
+  if (e.button === 0) breakBlock();
+  if (e.button === 2) placeBlock();
+});
+
+/* ---------- 玩家物理 ---------- */
+const PLAYER_W = 0.6, PLAYER_H = 1.8;
+let vel = { x: 0, y: 0, z: 0 };
+function collideAxis(ax, pos, size) {
+  const p = { x: pos.x, y: pos.y, z: pos.z };
+  const adv = { x: pos.x, y: pos.y, z: pos.z };
+  if (ax === 0) adv.x += vel.x;
+  if (ax === 1) adv.y += vel.y;
+  if (ax === 2) adv.z += vel.z;
+  const minX = Math.floor(adv.x - size / 2), maxX = Math.floor(adv.x + size / 2);
+  const minY = Math.floor(adv.y), maxY = Math.floor(adv.y + PLAYER_H - 0.001);
+  const minZ = Math.floor(adv.z - size / 2), maxZ = Math.floor(adv.z + size / 2);
+  for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) for (let z = minZ; z <= maxZ; z++) {
+    const b = get(x, y, z);
+    if (b === B.AIR) continue;
+    if (!DEFS[b].solid) continue;
+    if (ax === 0) { if (vel.x > 0) adv.x = x - size / 2 - 0.001; else if (vel.x < 0) adv.x = x + 1 + size / 2 + 0.001; vel.x = 0; }
+    else if (ax === 2) { if (vel.z > 0) adv.z = z - size / 2 - 0.001; else if (vel.z < 0) adv.z = z + 1 + size / 2 + 0.001; vel.z = 0; }
+    else {
+      if (vel.y > 0) { adv.y = y - PLAYER_H - 0.001; vel.y = 0; }
+      else if (vel.y < 0) { adv.y = y + 1 + 0.001; onGround = true; vel.y = 0; }
+    }
+  }
+  return adv;
+}
+function stepPlayer(dt) {
+  onGround = false;
+  const sneak = (keys['ShiftLeft'] || keys['ShiftRight']) && !flying;
+  const speed = flying ? 11 : (sneak ? 2.2 : 5);
+  const fwd = { x: -Math.sin(cam.yaw), z: -Math.cos(cam.yaw) };
+  const right = { x: -fwd.z, z: fwd.x };
+  let mx = 0, mz = 0;
+  if (keys['KeyW']) { mx += fwd.x; mz += fwd.z; }
+  if (keys['KeyS']) { mx -= fwd.x; mz -= fwd.z; }
+  if (keys['KeyD']) { mx += right.x; mz += right.z; }
+  if (keys['KeyA']) { mx -= right.x; mz -= right.z; }
+  const len = Math.hypot(mx, mz) || 1;
+  mx = (mx / len) * speed; mz = (mz / len) * speed;
+  const accel = 0.28;
+  vel.x += (mx - vel.x) * Math.min(1, accel * dt * 60 / 60 * 2);
+  vel.z += (mz - vel.z) * Math.min(1, accel * dt * 60 / 60 * 2);
+
+  if (flying) {
+    vel.y *= 0.9;
+    if (keys['Space']) vel.y = Math.min(8, vel.y + 18 * dt);
+    if (keys['ShiftLeft'] || keys['ShiftRight']) vel.y = Math.max(-8, vel.y - 18 * dt);
+  } else {
+    vel.y -= 24 * dt;
+    const inWater = get(Math.floor(cam.x), Math.floor(cam.y + 1), Math.floor(cam.z)) === B.WATER ||
+                    get(Math.floor(cam.x), Math.floor(cam.y + 0.6), Math.floor(cam.z)) === B.WATER;
+    if (inWater) vel.y += 14 * dt;
+  }
+
+  let p = { x: cam.x, y: cam.y, z: cam.z };
+  p = collideAxis(0, p, PLAYER_W); p = collideAxis(2, p, PLAYER_W); p = collideAxis(1, p, PLAYER_W);
+  cam.x = p.x; cam.y = p.y; cam.z = p.z;
+  // 跳跃在碰撞后进行（此时 onGround 已更新）
+  if (!flying && keys['Space'] && onGround) { vel.y = 8.2; onGround = false; }
+}
+
+/* ---------- 射线拾取 ---------- */
+let target = { hit: false, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0 };
+function raycast() {
+  const dx = -Math.sin(cam.yaw) * Math.cos(cam.pitch);
+  const dy = -Math.sin(cam.pitch);
+  const dz = -Math.cos(cam.yaw) * Math.cos(cam.pitch);
+  const R = 6, step = 0.05;
+  target.hit = false;
+  let px = 0, py = 0, pz = 0;
+  for (let t = step; t <= R; t += step) {
+    const x = cam.x + dx * t, y = cam.y + 1.6 + dy * t, z = cam.z + dz * t;
+    const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+    if (!inWorld(bx, by, bz)) return;
+    const b = get(bx, by, bz);
+    if (b === B.AIR || b === B.WATER || b === B.LAVA) { px = bx; py = by; pz = bz; continue; }
+    target.hit = true;
+    target.x = bx; target.y = by; target.z = bz;
+    target.px = px; target.py = py; target.pz = pz;
+    return;
+  }
+}
+function breakBlock() {
+  raycast();
+  if (!target.hit) return;
+  const b = get(target.x, target.y, target.z);
+  if (b === B.BEDROCK) { toast('基岩无法破坏'); return; }
+  set(target.x, target.y, target.z, B.AIR);
+  markAround(target.x, target.y, target.z);
+}
+function placeBlock() {
+  raycast();
+  if (!target.hit) return;
+  const b = HOTBAR[selected];
+  const px = target.px, py = target.py, pz = target.pz;
+  if (!inWorld(px, py, pz)) return;
+  const cur = get(px, py, pz);
+  if (cur !== B.AIR && cur !== B.WATER) return;
+  // 防止放在玩家身上
+  const pxMin = Math.floor(cam.x - PLAYER_W / 2), pxMax = Math.floor(cam.x + PLAYER_W / 2);
+  const pzMin = Math.floor(cam.z - PLAYER_W / 2), pzMax = Math.floor(cam.z + PLAYER_W / 2);
+  if (px >= pxMin && px <= pxMax && pz >= pzMin && pz <= pzMax && py >= Math.floor(cam.y) && py <= Math.floor(cam.y + PLAYER_H)) return;
+  set(px, py, pz, b);
+  markAround(px, py, pz);
+}
+function markAround(x, y, z) {
+  const cx = Math.floor(x / CL), cz = Math.floor(z / CL);
+  const ch = chunks.get(cx + ',' + cz);
+  if (ch) ch.dirty = true;
+  if (x % CL === 0) { const c = chunks.get((cx - 1) + ',' + cz); if (c) c.dirty = true; }
+  if (x % CL === CL - 1) { const c = chunks.get((cx + 1) + ',' + cz); if (c) c.dirty = true; }
+  if (z % CL === 0) { const c = chunks.get(cx + ',' + (cz - 1)); if (c) c.dirty = true; }
+  if (z % CL === CL - 1) { const c = chunks.get(cx + ',' + (cz + 1)); if (c) c.dirty = true; }
+}
+
+/* ---------- HUD ---------- */
+const hud = document.getElementById('hud');
+const hotbarEl = document.getElementById('hotbar');
+function renderHotbar() {
+  if (!tileTex.width) return;
+  hotbarEl.innerHTML = '';
+  HOTBAR.forEach((b, i) => {
+    const s = document.createElement('div');
+    s.className = 'slot' + (i === selected ? ' on' : '');
+    const c = document.createElement('canvas');
+    c.width = c.height = 16;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const t = DEFS[b].t[1]; // 顶面
+    const tvx = (t & 15) * 16, tvy = (t >> 4) * 16;
+    ctx.drawImage(tileTex, tvx, tvy, 16, 16, 0, 0, 16, 16);
+    if (DEFS[b].tint) {
+      const col = DEFS[b].tint === 'grass' ? grassColor : foliageColor;
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgb(' + (col[0]|0) + ',' + (col[1]|0) + ',' + (col[2]|0) + ')';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    s.appendChild(c);
+    const n = document.createElement('span');
+    n.className = 'num'; n.textContent = i + 1;
+    s.appendChild(n);
+    hotbarEl.appendChild(s);
+  });
+}
+
+/* ---------- 渲染 ---------- */
+const mvp = new Float32Array(16), proj = new Float32Array(16), view = new Float32Array(16);
+let frames = 0, fpsT = 0, fpsN = 0, fpsEl = document.getElementById('fps');
+
+function bindRange(ch, vbo, vboUV, vboColor, vboSide, start, count) {
+  if (count <= 0) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.vertexAttribPointer(locP, 3, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(locP);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vboUV);
+  gl.vertexAttribPointer(locU, 2, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(locU);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vboColor);
+  gl.vertexAttribPointer(locC, 4, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(locC);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vboSide);
+  gl.vertexAttribPointer(locS, 1, gl.FLOAT, false, 0, 0);
+  gl.enableVertexAttribArray(locS);
+  gl.drawArrays(gl.TRIANGLE_FAN, start, count);
+}
+
+function render() {
+  const now = performance.now();
+  for (const ch of chunks.values()) if (ch.dirty) buildChunk(ch);
+
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.5, 0.72, 0.98, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
+
+  const aspect = canvas.width / canvas.height;
+  mat4Perspective(proj, 1.1, aspect, 0.1, 240);
+  const ex = cam.x, ey = cam.y + 1.6, ez = cam.z;
+  const tx = ex - Math.sin(cam.yaw) * Math.cos(cam.pitch) * 10;
+  const ty = ey - Math.sin(cam.pitch) * 10;
+  const tz = ez - Math.cos(cam.yaw) * Math.cos(cam.pitch) * 10;
+  mat4LookAt(view, [ex, ey, ez], [tx, ty, tz], [0, 1, 0]);
+  mat4Multiply(mvp, proj, view);
+
+  gl.useProgram(program);
+  gl.uniformMatrix4fv(uMVP, false, mvp);
+  gl.uniform1i(uTex, 0);
+  gl.uniform1f(uTime, now / 1000);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+
+  // 第一遍：不透明面（写入深度）
+  gl.depthMask(true);
+  for (const ch of chunks.values()) {
+    if (!ch.opVerts) continue;
+    const cx = ch.cx * CL + CL / 2, cz = ch.cz * CL + CL / 2;
+    const dx = cx - cam.x, dz = cz - cam.z;
+    if (dx * dx + dz * dz > 110 * 110) continue;
+    bindRange(ch, ch.vbo, ch.vboUV, ch.vboColor, ch.vboSide, 0, ch.opVerts);
+  }
+  // 第二遍：透明面（无深度写入，由远到近）
+  const tr = [];
+  for (const ch of chunks.values()) {
+    if (!ch.trVerts) continue;
+    const cx = ch.cx * CL + CL / 2, cz = ch.cz * CL + CL / 2;
+    const dx = cx - cam.x, dz = cz - cam.z;
+    if (dx * dx + dz * dz > 110 * 110) continue;
+    tr.push({ d: dx * dx + dz * dz, ch });
+  }
+  tr.sort((a, b) => b.d - a.d);
+  if (tr.length) {
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    for (const t of tr) bindRange(t.ch, t.ch.vboT, t.ch.vboUVT, t.ch.vboColorT, t.ch.vboSideT, 0, t.ch.trVerts);
+    gl.depthMask(true);
+  }
+}
+
+/* ---------- 主循环 ---------- */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  fpsN++; fpsT += dt;
+  if (fpsT >= 0.5) { fpsEl.textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsN = 0; fpsT = 0; }
+  if (locked) {
+    stepPlayer(dt);
+    raycast();
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 菜单 / 存档 ---------- */
+let worldSeed = 0;
+const SAVE_KEY = 'mc173world';
+function bytesToB64(arr) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < arr.length; i += CH) {
+    s += String.fromCharCode.apply(null, arr.subarray(i, i + CH));
+  }
+  return btoa(s);
+}
+function b64ToBytes(b64) {
+  const s = atob(b64);
+  const a = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return a;
+}
+function genWorld() {
+  worldSeed = Math.floor(Math.random() * 0x7fffffff);
+  const t0 = performance.now();
+  generateWorld(worldSeed);
+  const dt = Math.round(performance.now() - t0);
+  rebuildAll();
+  cam = { x: W / 2, y: surfaceY(W / 2, D / 2) + 2, z: D / 2, yaw: 0, pitch: 0 };
+  vel = { x: 0, y: 0, z: 0 };
+  toast('世界生成完成（' + (dt / 1000).toFixed(1) + 's）');
+  renderHotbar();
+}
+function rebuildAll() { for (const ch of chunks.values()) ch.dirty = true; }
+function saveWorld() {
+  try {
+    const data = { seed: worldSeed, blk: bytesToB64(blocks) };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch (e) {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: worldSeed })); toast('已存档（种子）'); } catch (e2) {}
+  }
+}
+function loadWorld() {
+  try {
+    const data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!data) return false;
+    if (data.seed !== undefined) {
+      worldSeed = data.seed;
+      if (typeof data.blk === 'string') {
+        blocks.set(b64ToBytes(data.blk));
+        rebuildAll();
+      } else {
+        generateWorld(worldSeed); rebuildAll();
+      }
+      cam = { x: W / 2, y: surfaceY(W / 2, D / 2) + 2, z: D / 2, yaw: 0, pitch: 0 };
+      vel = { x: 0, y: 0, z: 0 };
+      toast('已恢复上次的世界');
+      renderHotbar();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+const menu = document.getElementById('menu');
+const help = document.getElementById('help');
+function menuShow() {
+  menu.classList.remove('upped');
+  try { saveWorld(); } catch (e) {}
+}
+document.getElementById('btnNew').addEventListener('click', () => {
+  menu.classList.add('upped'); genWorld();
+});
+document.getElementById('btnContinue').addEventListener('click', () => {
+  menu.classList.add('upped'); loadWorld();
+});
+document.getElementById('btnAbout').addEventListener('click', () => {
+  toast('Minecraft Beta 1.7.3 网页版 · 原版纹理提取自官方 b1.7.3.jar');
+});
+
+/* resize */
+function resize() {
+  canvas.width = innerWidth; canvas.height = innerHeight;
+}
+window.addEventListener('resize', resize);
+
+/* ---------- 启动 ---------- */
+(async function init() {
+  resize();
+  makeProgram();
+  await loadTextures();
+  renderHotbar();
+  if (!loadWorld()) {
+    worldSeed = Math.floor(Math.random() * 0x7fffffff);
+    const t0 = performance.now();
+    generateWorld(worldSeed);
+    toast('初始世界生成完成（' + ((performance.now() - t0) / 1000).toFixed(1) + 's）');
+    rebuildAll();
+    cam = { x: W / 2, y: surfaceY(W / 2, D / 2) + 2, z: D / 2 };
+  }
+  document.getElementById('btnContinue').style.display = localStorage.getItem(SAVE_KEY) ? 'block' : 'none';
+  menu.classList.remove('upped');
+  requestAnimationFrame(loop);
+})();
+
+window.addEventListener('beforeunload', () => { try { saveWorld(); } catch (e) {} });
+</script>
+</body>
+</html>
